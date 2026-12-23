@@ -49,26 +49,64 @@ try{const r=JSON.parse(localStorage.getItem(key));if(r){if(r.data&&valid(r.data)
 const t=r.s;if(t.a.length===30&&t.a.every(i=>!i||ids().includes(i))&&legal(t.a)&&Array.isArray(t.off)&&Array.isArray(t.pins))s=t}}catch{}
 function change(fn){el('message').className='';historyStack.push(JSON.stringify(s));if(historyStack.length>60)historyStack.shift();fn();pick=0;save();render()}
 function mix(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-// Place constrained pupils first. Desk halves are equivalent for distance.
+// Reserve one seat at every desk ahead of the last occupied line.
+// Fill the remaining seats in order of distance from the board.
+const desks=Array.from({length:15},(_,i)=>i*2);
+const depthCost=a=>a.reduce((n,id,p)=>n+(id?y(p):0),0);
+function frontSlots(a,count,random=false){
+ const desksLeft=desks.filter(p=>a[p]||a[p+1]);
+ const last=Math.max(-1,...desksLeft.map(y));
+ const b=a.slice(),slots=[];
+ for(let d=0;d<5;d++){
+   let line=desks.filter(p=>y(p)===d);
+   if(random)mix(line);
+   if(d<last)for(let p of line)if(!b[p]&&!b[p+1]){
+     let t=p+Number(random&&Math.random()<.5);slots.push(t);b[t]=-1
+   }
+ }
+ if(slots.length>count)return null;
+ for(let d=0;d<5&&slots.length<count;d++){
+   let line=desks.filter(p=>y(p)===d);
+   if(random)mix(line);
+   line.sort((i,j)=>Number(!!(b[j]||b[j+1]))-Number(!!(b[i]||b[i+1])));
+   for(let p of line){
+     let t=p+Number(random&&Math.random()<.5);
+     for(let q of [t,t^1])if(!b[q]&&slots.length<count)slots.push(q)
+   }
+ }
+ return slots
+}
+function frontOK(a){
+ const last=Math.max(-1,...desks.filter(p=>a[p]||a[p+1]).map(y));
+ return desks.every(p=>y(p)>=last||a[p]||a[p+1])
+}
 function basePlan(){
  const a=s.a.map(i=>s.pins.includes(i)?i:0),on=active();
  const groups=data.groups.map(g=>mix(g.filter(i=>on.includes(i))));
+ // Branch and bound. Minimise total depth before scoring preferences.
+ let best=null,limit=Infinity;
+ function bound(){
+   let slots=frontSlots(a,on.length-a.filter(Boolean).length);
+   return slots?depthCost(a)+slots.reduce((n,p)=>n+y(p),0):Infinity
+ }
  function place(k,start){
- if(k===groups.length)return true;
- const g=groups[k],id=g.find(i=>!a.includes(i));
- if(!id)return place(k+1,0);
- const used=g.map(i=>a.indexOf(i)).filter(j=>j>=0);
- const options=[];
- for(let j=start;j<30;j+=2){
- let p=a[j]?j+1:j;if(a[p]||used.some(u=>near(p,u)))continue;
- options.push([p,used.reduce((z,u)=>z+Math.hypot(x(p)-x(u),y(p)-y(u)),0)+Math.random()*3]);
+   const lower=bound();
+   if(lower>=limit)return;
+   if(k===groups.length){limit=lower;best=a.slice();return}
+   const g=groups[k],id=g.find(i=>!a.includes(i));
+   if(!id){place(k+1,0);return}
+   const used=g.map(i=>a.indexOf(i)).filter(j=>j>=0);
+   const options=[];
+   for(let j=start;j<30;j+=2){
+     let p=a[j]?j+1:j;if(a[p]||used.some(u=>near(p,u)))continue;
+     options.push([p,y(p)+Math.random()*2])
+   }
+   for(const [p] of options.sort((a,b)=>a[1]-b[1])){
+     a[p]=id;place(k,(p|1)+1);a[p]=0;
+     if(limit===lower)break
+   }
  }
- for(const [p] of options.sort((a,b)=>b[1]-a[1])){
- a[p]=id;if(place(k,(p|1)+1))return true;a[p]=0;
- }
- return false
- }
- return place(0,0)?a:null
+ place(0,0);return best
 }
 function solve(){
  const on=active(),hard=data.groups.flat(),free=on.filter(i=>!hard.includes(i)&&!s.pins.includes(i));
@@ -82,13 +120,8 @@ function solve(){
  let best=null,max=-Infinity;
  for(let round=0;round<64;round++){
  let a=basePlan();if(!a)return null;
- let rest=mix([...free]),vacant=[],single=[];
- for(let j=0;j<30;j+=2){
- if(!a[j]&&!a[j+1])vacant.push(j);
- else if(!a[j]||!a[j+1])single.push(a[j]?j+1:j)
- }
- for(let p of mix(single))if(rest.length)a[p]=rest.pop();
- for(let p of mix(vacant))if(rest.length){let t=p+Math.floor(Math.random()*2);a[t]=rest.pop();if(rest.length)a[t^1]=rest.pop()}
+ let rest=mix([...free]);
+ for(const p of frontSlots(a,rest.length,true))a[p]=rest.pop();
  const spots=a.map((id,p)=>free.includes(id)?p:-1).filter(p=>p>=0);
  const value=p=>scores[a[p]][a[p^1]];
  for(let pass=0;pass<4;pass++)for(let p of mix(spots))for(let q of spots){
@@ -99,7 +132,7 @@ function solve(){
  for(let p=0;p<30;p+=2)if(a[p]&&a[p+1])score+=80+value(p);
  for(let g of data.groups)for(let i of g)for(let j of g)if(i<j&&a.includes(i)&&a.includes(j)){
  let u=a.indexOf(i),v=a.indexOf(j);score+=2*Math.hypot(x(u)-x(v),y(u)-y(v))}
- if(score>max&&legal(a)){max=score;best=a}
+ if(score>max&&legal(a)&&frontOK(a)){max=score;best=a}
  }
  return best
 }
@@ -115,7 +148,7 @@ function move(i,p){
  if(p>=0)next.pins.push(i);
  if(other&&from>=0)next.pins.push(other);
  let old=s;s=next;let ok=basePlan();s=old;
- if(!ok)return say('Не вистачить допустимих місць для інших. Оберіть іншу парту.');
+ if(!ok)return say('Не вдасться заповнити передні парти й виконати всі правила. Виберіть інше місце.');
  change(()=>s=next)
 }
 function select(i){pick=pick===i?0:i;render()}
@@ -158,7 +191,7 @@ function render(anim=false){
  el('go').innerHTML=icon('go',20)+(waiting.length?'Розсадити':'Перемішати');el('go').disabled=active().length===s.pins.length;
  el('screen').innerHTML=icon('screen')+(show?'До керування':'На екран');
 }
-el('go').onclick=()=>{let a=solve();if(!a)return say('Зніміть частину закріплень і спробуйте ще раз.');change(()=>s.a=a);render(true)};
+el('go').onclick=()=>{let a=solve();if(!a)return say('Не вдалося заповнити передні парти з усіма обмеженнями. Перевірте закріплення та присутність.');change(()=>s.a=a);render(true)};
 el('pin').onclick=()=>change(()=>s.pins=s.pins.includes(pick)?s.pins.filter(i=>i!==pick):[...s.pins,pick]);
 el('unlock').onclick=()=>change(()=>s.pins=[]);
 el('return').onclick=()=>move(pick,-1);
@@ -194,5 +227,6 @@ document.onpointermove=e=>{
 };
 function stop(e){if(drag?.node){block=true;setTimeout(()=>block=false,50);drag.node.remove();let d=drag.dest;d?.classList.remove('target');if(d&&e.type==='pointerup')move(drag.i,d.id==='pool'?-1:+d.dataset.pos)}drag=null}
 document.onpointerup=document.onpointercancel=stop;
+if(s.a.some(Boolean)&&!frontOK(s.a))say('Щоб заповнити парти від дошки, запустіть генерацію ще раз.');
 render()
 </script></html>
