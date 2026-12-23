@@ -12,6 +12,11 @@
 main{padding-top:8px;padding-bottom:6px}section{margin-top:9px}.room{padding-top:10px;padding-bottom:10px}.desk{margin-bottom:17px}.board{height:45px;margin-bottom:10px}.lane b{margin-bottom:6px}.bar{padding-top:8px}.seat{height:clamp(48px,8.3vh,68px)}.present .seat{height:9.5vh}
 }
 @media print{@page{size:A4 landscape;margin:10mm}body{background:white;print-color-adjust:exact}nav,aside,.bar,.notice,#message,.pin{display:none!important}section{display:block}.seat,.present .seat{height:19mm;font-size:14pt}.panel{box-shadow:none}.desk{margin-bottom:6mm}main{padding:0}}
+
+.desk{grid-template-columns:repeat(2,minmax(0,1fr))}
+.seat span,.seat small{white-space:nowrap;overflow-wrap:normal;width:max-content;flex:none}
+.seat .pin{top:-4px;right:-3px}
+@media print{.seat span,.seat small{font-size:11pt!important}}
 </style>
 <main>
 <header><div class="line"><svg width="58" height="58" viewBox="0 0 64 64"><g transform="rotate(-9 32 32)"><rect x="7" y="7" width="47" height="52" rx="12" fill="#5133bc"/><rect x="10" y="4" width="46" height="50" rx="11" fill="#805afe"/><path d="M19 5V53" stroke="#aa93ff" stroke-width="3"/><path d="M30 24v4m14-4v4m-13 8q6 7 12 0" stroke="white" stroke-linecap="round" stroke-width="4" fill="none"/></g><path fill="#ffbf27" d="M53 0l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/></svg><div><h1>Наші парти</h1><p id="count"></p></div></div>
@@ -154,7 +159,31 @@ function move(i,p){
 function select(i){pick=pick===i?0:i;render()}
 function choose(i,p){if(show)return;if(pick&&pick!==i&&p>=0)move(pick,p);else select(i)}
 const palette=[['#cfc2ff','#aa93f1','#f3efff','#442a85'],['#a5e8de','#63c8ba','#e6fbf6','#105d59'],['#ffcf9d','#f2a564','#fff3e3','#81401d']];
+function fitNames(){
+ const nodes=[...document.querySelectorAll('.seat span,.seat small')];
+ for(const n of nodes)n.style.fontSize='';
+ const sizes=nodes.map(n=>{
+   const b=n.parentElement,available=b.clientWidth-(b.clientWidth<80?4:10);
+   return Math.floor(parseFloat(getComputedStyle(n).fontSize)*Math.min(1,available/Math.max(n.offsetWidth,1))*10)/10;
+ });
+ nodes.forEach((n,i)=>{if(sizes[i]>0)n.style.fontSize=sizes[i]+'px'});
+}
+window.addEventListener('resize',fitNames);
+document.fonts.ready.then(fitNames);
+function repairPlan(){
+ if(!active().every(i=>s.a.includes(i))||frontOK(s.a))return;
+ const next=solve();
+ if(next){
+   s.a=next;
+   say('Розсадку оновлено від дошки. Закріплені місця збережено.');
+ }else{
+   s.a=s.a.map(i=>s.pins.includes(i)?i:0);
+   say('Перевірте закріплення. Для передніх парт бракує учнів.');
+ }
+ save();
+}
 function render(anim=false){
+ repairPlan();
  const scroll=el('list').scrollTop;const placed=s.a.filter(Boolean),waiting=active().filter(i=>!placed.includes(i)),pos=s.a.indexOf(pick);
  el('demo').hidden=data!==demo;el('forget').hidden=data===demo;
  el('count').textContent=(data===demo?'Демоклас • ':'')+'Присутні '+active().length+' із '+ids().length+'  •  15 парт';
@@ -189,6 +218,7 @@ function render(anim=false){
  el('pin').disabled=pos<0||!pick;el('pin').innerHTML=icon('pin',15)+(s.pins.includes(pick)?'Відкріпити':'Закріпити');
  el('return').disabled=!pick||pos<0;el('undo').disabled=!historyStack.length;el('unlock').disabled=!s.pins.length;el('clear').disabled=!placed.length;
  el('go').innerHTML=icon('go',20)+(waiting.length?'Розсадити':'Перемішати');el('go').disabled=active().length===s.pins.length;
+ fitNames();
  el('screen').innerHTML=icon('screen')+(show?'До керування':'На екран');
 }
 el('go').onclick=()=>{let a=solve();if(!a)return say('Не вдалося заповнити передні парти з усіма обмеженнями. Перевірте закріплення та присутність.');change(()=>s.a=a);render(true)};
@@ -227,6 +257,6 @@ document.onpointermove=e=>{
 };
 function stop(e){if(drag?.node){block=true;setTimeout(()=>block=false,50);drag.node.remove();let d=drag.dest;d?.classList.remove('target');if(d&&e.type==='pointerup')move(drag.i,d.id==='pool'?-1:+d.dataset.pos)}drag=null}
 document.onpointerup=document.onpointercancel=stop;
-if(s.a.some(Boolean)&&!frontOK(s.a))say('Щоб заповнити парти від дошки, запустіть генерацію ще раз.');
+
 render()
 </script></html>
