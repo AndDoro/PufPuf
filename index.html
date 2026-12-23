@@ -22,7 +22,7 @@ main{padding-top:8px;padding-bottom:6px}section{margin-top:9px}.room{padding-top
 <header><div class="line"><svg width="58" height="58" viewBox="0 0 64 64"><g transform="rotate(-9 32 32)"><rect x="7" y="7" width="47" height="52" rx="12" fill="#5133bc"/><rect x="10" y="4" width="46" height="50" rx="11" fill="#805afe"/><path d="M19 5V53" stroke="#aa93ff" stroke-width="3"/><path d="M30 24v4m14-4v4m-13 8q6 7 12 0" stroke="white" stroke-linecap="round" stroke-width="4" fill="none"/></g><path fill="#ffbf27" d="M53 0l3 8 8 3-8 3-3 8-3-8-8-3 8-3z"/></svg><div><h1>Наші парти</h1><p id="count"></p></div></div>
 <nav><button id="load" class="edit">Відкрити клас</button><input id="file" type="file" accept=".json,application/json" hidden><button id="print" class="edit">Друк</button><button id="screen">На екран</button><button class="primary" id="go">Розсадити</button></nav></header>
 <div id="demo" class="notice" hidden>Демоклас із вигаданими іменами. Для своєї розсадки натисніть «Відкрити клас» і виберіть приватний JSON.</div>
-<section><aside class="panel" id="pool"><div class="line"><h2>Без місця</h2><span class="badge" id="left"></span></div><p class="help">Перетягніть плитку або натисніть на ім’я, а потім на місце. Ручне розміщення закріплює учня.</p><div id="list"></div>
+<div class="notice" id="legacy" hidden>Відкрито попередній список. Для нових заборон і змішаних пар натисніть «Відкрити клас» та виберіть оновлений JSON.</div><section><aside class="panel" id="pool"><div class="line"><h2>Без місця</h2><span class="badge" id="left"></span></div><p class="help">Перетягніть плитку або натисніть на ім’я, а потім на місце. Ручне розміщення закріплює учня.</p><div id="list"></div>
 <button id="return" disabled>Повернути до списку</button>
 <p class="help" id="note">Мінус біля імені позначає відсутність. Натисніть плюс, щоб повернути учня.</p>
 <button id="forget">Закрити клас</button></aside>
@@ -36,22 +36,20 @@ const icons={load:'M3 6h7l2 3h9v11H3z M3 12h18',screen:'M3 9V3h6m6 0h6v6m0 6v6h-
 function icon(key,n=18){return '<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[key]+'"/></svg>'}
 for(const key of ['load','print','undo'])el(key).insertAdjacentHTML('afterbegin',icon(key));
 const seed=null;
-const demo={names:'Оленка Марко Злата Артем Мілана Назар Дарина Тарас Ірина Остап Анна Павло Оксана Іван Соломія Олег Юля Данило Віра Софія Роман'.split(' '),groups:[[1,2,3,4],[5,6]],likes:[],avoid:[],maybe:[],unlikely:[]};
+const demo={names:'Оленка Марко Злата Артем Мілана Назар Дарина Тарас Ірина Остап Анна Павло Оксана Іван Соломія Олег Юля Данило Віра Софія Роман'.split(' '),groups:[[1,2,3,4],[5,6]],boys:[2,4,6,8,10,12,14,16,18,21],likes:[],avoid:[],maybe:[],unlikely:[]};
 const empty=()=>Array(30).fill(0), fresh=()=>({a:empty(),pins:[],off:[]});
 let data=seed||demo,s=fresh(),historyStack=[],pick=0,show=false,timer;
 const key='desks-v1:'+location.pathname;
 function say(t){el('message').textContent=t;el('message').className='show';clearTimeout(timer);timer=setTimeout(()=>el('message').className='',3400)}
 function valid(d){
  if(!Array.isArray(d.names)||!d.names.length||d.names.length>30||!d.names.every(x=>typeof x==='string'&&/^[а-яіїєґ’ʼ' -]{1,45}$/iu.test(x)))return false;
- return ['groups','likes','avoid','maybe','unlikely'].every(k=>Array.isArray(d[k])&&d[k].every(g=>Array.isArray(g)&&g.every(i=>Number.isInteger(i)&&i>0&&i<=d.names.length)))&&d.groups.flat().length<=6&&new Set(d.groups.flat()).size===d.groups.flat().length
+ return ['groups','likes','avoid','maybe','unlikely'].every(k=>Array.isArray(d[k])&&d[k].every(g=>Array.isArray(g)&&g.every(i=>Number.isInteger(i)&&i>0&&i<=d.names.length)))&&new Set(d.groups.flat()).size<=9&&(!d.boys||Array.isArray(d.boys)&&d.boys.every(i=>Number.isInteger(i)&&i>=1&&i<=d.names.length))
 }
 const ids=()=>data.names.map((_,i)=>i+1),active=()=>ids().filter(i=>!s.off.includes(i));
 const x=i=>Math.floor(i/10),y=i=>Math.floor(i%10/2);
 const near=(i,j)=>Math.abs(x(i)-x(j))<=1&&Math.abs(y(i)-y(j))<=1;
 function legal(a){return data.groups.every(g=>g.every(i=>g.every(j=>i===j||!a.includes(i)||!a.includes(j)||!near(a.indexOf(i),a.indexOf(j)))))}
 function save(){try{localStorage.setItem(key,JSON.stringify({data:data===demo?null:data,s}))}catch{say('Браузер не зберіг зміни. Залиште вкладку відкритою.')}}
-try{const r=JSON.parse(localStorage.getItem(key));if(r){if(r.data&&valid(r.data))data=r.data;
-const t=r.s;if(t.a.length===30&&t.a.every(i=>!i||ids().includes(i))&&legal(t.a)&&Array.isArray(t.off)&&Array.isArray(t.pins))s=t}}catch{}
 function change(fn){el('message').className='';historyStack.push(JSON.stringify(s));if(historyStack.length>60)historyStack.shift();fn();pick=0;save();render()}
 function mix(a){for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 // Reserve one seat at every desk ahead of the last occupied line.
@@ -87,7 +85,18 @@ function frontOK(a){
 }
 function basePlan(){
  const a=s.a.map(i=>s.pins.includes(i)?i:0),on=active();
- const groups=data.groups.map(g=>mix(g.filter(i=>on.includes(i))));
+ if(!legal(a))return null;
+ const constrained=[...new Set(data.groups.flat())].filter(i=>on.includes(i));
+ // Only pupils with identical group memberships are interchangeable.
+ const byMembership=new Map(),forbidden={};
+ for(const i of constrained){
+   const memberships=data.groups.map((g,n)=>g.includes(i)?n:-1).filter(n=>n>=0);
+   const key=memberships.join(',');
+   forbidden[i]=[...new Set(memberships.flatMap(n=>data.groups[n]))].filter(j=>j!==i);
+   if(!byMembership.has(key))byMembership.set(key,[]);
+   byMembership.get(key).push(i)
+ }
+ const groups=[...byMembership.values()].map(mix).sort((a,b)=>forbidden[b[0]].length-forbidden[a[0]].length);
  // Branch and bound. Minimise total depth before scoring preferences.
  let best=null,limit=Infinity;
  function bound(){
@@ -100,7 +109,7 @@ function basePlan(){
    if(k===groups.length){limit=lower;best=a.slice();return}
    const g=groups[k],id=g.find(i=>!a.includes(i));
    if(!id){place(k+1,0);return}
-   const used=g.map(i=>a.indexOf(i)).filter(j=>j>=0);
+   const used=forbidden[id].map(i=>a.indexOf(i)).filter(j=>j>=0);
    const options=[];
    for(let j=start;j<30;j+=2){
      let p=a[j]?j+1:j;if(a[p]||used.some(u=>near(p,u)))continue;
@@ -115,23 +124,42 @@ function basePlan(){
 }
 function solve(){
  const on=active(),hard=data.groups.flat(),free=on.filter(i=>!hard.includes(i)&&!s.pins.includes(i));
+ const boys=new Set(data.boys||[]);
+ const bonus=11+Math.random()*7;
+ const mixed=(i,j)=>i&&j&&boys.has(i)!==boys.has(j);
+ const edges=Array.from({length:31},()=>new Set());
+ for(const g of data.groups)for(const i of g)for(const j of g)if(i!==j)edges[i].add(j);
+ const lastMate=Array(31).fill(0);
+ for(let p=0;p<30;p++)if(s.a[p])lastMate[s.a[p]]=s.a[p^1];
  const scores=Array.from({length:31},()=>Array(31).fill(0));
  for(const i of on)for(const j of on){
  const likes=k=>data.likes[k-1]||[],avoid=k=>data.avoid[k-1]||[];
  let n=+likes(i).includes(j)+ +likes(j).includes(i);
  let pair=g=>g.includes(i)&&g.includes(j);
  scores[i][j]=(avoid(i).includes(j)||avoid(j).includes(i))?-45:data.unlikely.some(pair)?-9:n===2?16:n?6:data.maybe.some(pair)?3:0;
+ scores[i][j]+=(mixed(i,j)?bonus:0)-(lastMate[i]===j?5:0);
  }
  let best=null,max=-Infinity;
+ let base;
  for(let round=0;round<64;round++){
- let a=basePlan();if(!a)return null;
+ if(round%4===0)base=basePlan();
+ if(!base)return null;
+ let a=base.slice();
  let rest=mix([...free]);
  for(const p of frontSlots(a,rest.length,true))a[p]=rest.pop();
- const spots=a.map((id,p)=>free.includes(id)?p:-1).filter(p=>p>=0);
+ const spots=a.map((id,p)=>id&&!s.pins.includes(id)?p:-1).filter(p=>p>=0);
+ const positions=Array(31).fill(-1);
+ a.forEach((i,p)=>{if(i)positions[i]=p});
+ function allowed(id,p,other){
+   for(let j of edges[id])if(j!==other&&positions[j]>=0&&near(positions[j],p))return false;
+   return true
+ }
  const value=p=>scores[a[p]][a[p^1]];
  for(let pass=0;pass<4;pass++)for(let p of mix(spots))for(let q of spots){
  if((p>>1)===(q>>1))continue;
- if(scores[a[p]][a[q^1]]+scores[a[q]][a[p^1]]>value(p)+value(q)+Math.random()*3)[a[p],a[q]]=[a[q],a[p]];
+ if(scores[a[p]][a[q^1]]+scores[a[q]][a[p^1]]>value(p)+value(q)+Math.random()*3&&allowed(a[p],q,a[q])&&allowed(a[q],p,a[p])){
+   positions[a[p]]=q;positions[a[q]]=p;[a[p],a[q]]=[a[q],a[p]]
+ }
  }
  let score=Math.random()*15;
  for(let p=0;p<30;p+=2)if(a[p]&&a[p+1])score+=80+value(p);
@@ -141,6 +169,20 @@ function solve(){
  }
  return best
 }
+try{const r=JSON.parse(localStorage.getItem(key));if(r){if(r.data&&valid(r.data))data=r.data;
+ if(seed&&data!==demo&&data.revision!==3&&JSON.stringify(data.names)===JSON.stringify(seed.names))data=seed;
+ if(!seed&&data!==demo&&!data.boys)say('Для оновлених правил відкрийте новий JSON класу.');
+const t=r.s;if(t.a.length===30&&t.a.every(i=>!i||ids().includes(i))&&Array.isArray(t.off)&&Array.isArray(t.pins)){
+ s=t;
+ if(!legal(s.a)){
+   const wasFull=active().every(i=>s.a.includes(i));
+   s.a=s.a.map(i=>s.pins.includes(i)?i:0);
+   if(!legal(s.a))say('Закріплені місця суперечать правилам. Перемістіть або відкріпіть учнів.');
+   else if(wasFull)s.a=solve()||s.a;
+   save();
+ }
+}}}catch{}
+
 function move(i,p){
  if(!i||show)return;
  let a=[...s.a],from=a.indexOf(i),other=a[p]||0;
@@ -185,7 +227,7 @@ function repairPlan(){
 function render(anim=false){
  repairPlan();
  const scroll=el('list').scrollTop;const placed=s.a.filter(Boolean),waiting=active().filter(i=>!placed.includes(i)),pos=s.a.indexOf(pick);
- el('demo').hidden=data!==demo;el('forget').hidden=data===demo;
+ el('legacy').hidden=!!data.boys;el('demo').hidden=data!==demo;el('forget').hidden=data===demo;
  el('count').textContent=(data===demo?'Демоклас • ':'')+'Присутні '+active().length+' із '+ids().length+'  •  15 парт';
  el('left').textContent=waiting.length;el('list').innerHTML='';
  for(let i of [...waiting,...s.off]){
@@ -221,7 +263,7 @@ function render(anim=false){
  fitNames();
  el('screen').innerHTML=icon('screen')+(show?'До керування':'На екран');
 }
-el('go').onclick=()=>{let a=solve();if(!a)return say('Не вдалося заповнити передні парти з усіма обмеженнями. Перевірте закріплення та присутність.');change(()=>s.a=a);render(true)};
+el('go').onclick=()=>{if(!legal(s.a.map(i=>s.pins.includes(i)?i:0)))return say('Зніміть закріплення несумісних місць.');let a=solve();if(!a)return say('Не вдалося заповнити передні парти з усіма обмеженнями. Перевірте закріплення та присутність.');change(()=>s.a=a);render(true)};
 el('pin').onclick=()=>change(()=>s.pins=s.pins.includes(pick)?s.pins.filter(i=>i!==pick):[...s.pins,pick]);
 el('unlock').onclick=()=>change(()=>s.pins=[]);
 el('return').onclick=()=>move(pick,-1);
@@ -235,8 +277,9 @@ document.onkeydown=e=>{if(e.key==='Escape')mode(false)};
 el('load').onclick=()=>el('file').click();
 el('file').onchange=async e=>{
  try{let d=JSON.parse(await e.target.files[0].text());if(!valid(d))throw Error();
+ if(seed&&JSON.stringify(d.names)===JSON.stringify(seed.names)&&!d.boys)d=seed;
  if(s.a.some(Boolean)&&!confirm('Замінити поточну розсадку новим класом?'))return;
- data=d;s=fresh();historyStack=[];pick=0;save();render();say('Клас відкрито. Можна розсаджувати!')}
+ data=d;s=fresh();historyStack=[];pick=0;save();render();say(d.boys?'Клас відкрито. Можна розсаджувати!':'Відкрито попередній формат. Для нових правил виберіть оновлений JSON.')}
  catch{say('Перевірте файл. Виберіть JSON із даними класу.')}finally{e.target.value=''}
 };
 el('forget').onclick=()=>{if(confirm('Прибрати клас і збережену розсадку з браузера? Початковий файл залишиться у вас.')){data=demo;s=fresh();historyStack=[];pick=0;save();render()}};
